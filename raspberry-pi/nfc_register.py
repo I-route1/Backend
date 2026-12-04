@@ -1,15 +1,15 @@
 import os
 import time
+from pathlib import Path
 
-import board
-import busio
 import requests
-from adafruit_pn532.spi import PN532_SPI
-from digitalio import DigitalInOut
+from nfc_runtime import create_reader, load_dotenv
+
+load_dotenv(Path(__file__).parent / ".env")
 
 # ──────────────────────────────────────────────
 # 설정 — 주소·계정은 .env에서 읽는다 (공개 저장소라 코드에 적지 않는다).
-# nfc_main.py를 먼저 실행하면 같은 .env를 쓴다. .env.example 참고.
+# 단독 실행할 때도 같은 디렉터리의 .env를 읽는다. .env.example 참고.
 # ──────────────────────────────────────────────
 BACKEND_URL = (os.getenv("BACKEND_URL") or "").rstrip("/")
 ADMIN_USERNAME = os.getenv("NFC_USERNAME")
@@ -53,9 +53,7 @@ def register_nfc(student_id, nfc_card_id, token):
 
 
 if __name__ == "__main__":
-    spi = busio.SPI(board.SCK, board.MOSI, board.MISO)
-    cs_pin = DigitalInOut(board.CE0)
-    pn532 = PN532_SPI(spi, cs_pin, debug=False)
+    pn532 = create_reader()
     pn532.SAM_configuration()
 
     print("백엔드 로그인 중...")

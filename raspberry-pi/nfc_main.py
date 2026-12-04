@@ -3,35 +3,22 @@
 설정은 환경변수 또는 이 파일과 같은 디렉터리의 .env에서 읽는다.
 이 저장소는 공개 저장소라 주소·계정을 코드에 적지 않는다.
 
-    BACKEND_URL      예) https://d22mlgf6je9oud.cloudfront.net
+    BACKEND_URL      예) https://d2t8h2oy220lpg.cloudfront.net
     NFC_USERNAME     NFC 등록 권한이 있는 계정 (admin 또는 teacher)
     NFC_PASSWORD
     BUS_ID           기본 1
+    NFC_CS_GPIO      PN532 SS/SSEL에 연결한 BCM GPIO (기본 5, 물리 29번)
 """
 import os
 import sys
 import time
 from pathlib import Path
 
-import board
-import busio
 import requests
-from adafruit_pn532.spi import PN532_SPI
-from digitalio import DigitalInOut
+from nfc_runtime import CardPresence, create_reader, load_dotenv
 
 
-def _load_dotenv(path: Path) -> None:
-    if not path.is_file():
-        return
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, val = line.partition("=")
-        os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
-
-
-_load_dotenv(Path(__file__).parent / ".env")
+load_dotenv(Path(__file__).parent / ".env")
 
 BACKEND_URL = (os.getenv("BACKEND_URL") or "").rstrip("/")
 LOGIN_USERNAME = os.getenv("NFC_USERNAME")
@@ -80,9 +67,7 @@ def register_nfc(student_id, nfc_card_id, token):
     print(f"[등록 완료] 학생 {student_id}번 → NFC 카드 {nfc_card_id}")
 
 
-spi = busio.SPI(board.SCK, board.MOSI, board.MISO)
-cs_pin = DigitalInOut(board.CE0)
-pn532 = PN532_SPI(spi, cs_pin, debug=False)
+pn532 = create_reader()
 pn532.SAM_configuration()
 
 print("백엔드 로그인 중...")
@@ -93,23 +78,14 @@ except Exception as e:
     exit(1)
 print("NFC 리더 준비 완료. 카드를 갖다 대주세요...")
 
-last_uid = None
-last_tag_time = 0
+presence = CardPresence()
 
 while True:
     uid = pn532.read_passive_target(timeout=0.5)
 
-    if uid is None:
-        last_uid = None
+    uid_hex = uid.hex().upper() if uid is not None else None
+    if not presence.accept(uid_hex, time.monotonic()):
         continue
-
-    uid_hex = uid.hex().upper()
-    now = time.time()
-    if uid_hex == last_uid and now - last_tag_time < 3:
-        continue
-
-    last_uid = uid_hex
-    last_tag_time = now
 
     print(f"카드 UID: {uid_hex}")
 
